@@ -24,14 +24,10 @@ from dfix_parser import (
 # CONFIGURATION
 # ---------------------------------------------------------------------------
 
-# Telegram API credentials задаются через переменные окружения Bothost.
-API_ID_RAW = os.getenv("API_ID", "").strip()
-API_HASH = os.getenv("API_HASH", "").strip()
-
-try:
-    API_ID = int(API_ID_RAW) if API_ID_RAW else 0
-except ValueError:
-    raise RuntimeError("API_ID должен быть числом.")
+# Telegram API credentials.
+# Впиши свои действующие значения локально.
+API_ID = 29829466  # ЗАМЕНИ на свой API ID
+API_HASH = "c95497b8e5c18c8c65ea53ee29320ba9"  # ЗАМЕНИ на свой API HASH
 
 TARGET_CHANNEL_ID = -1003766420603
 
@@ -86,9 +82,9 @@ def remember_sent(key):
 # TELETHON CLIENT
 # ---------------------------------------------------------------------------
 
-if not API_ID or not API_HASH:
+if not API_ID or API_HASH == "YOUR_API_HASH":
     raise RuntimeError(
-        "Не заданы API_ID и API_HASH в переменных окружения Bothost."
+        "Укажи API_ID и API_HASH в CONFIGURATION."
     )
 
 client = TelegramClient(
@@ -202,8 +198,6 @@ async def handler(event):
         sender = await event.get_sender()
         author, username = get_author_name(sender)
 
-        # Parser 0.2.1 принимает author, source и link,
-        # но не принимает отдельный аргумент username.
         if username:
             if author:
                 author = f"{author} (@{username})"
