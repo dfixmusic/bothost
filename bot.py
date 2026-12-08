@@ -1,6 +1,9 @@
 
 # -*- coding: utf-8 -*-
-"""D.FIX Partner Monitor — Telethon + D.FIX Parser 0.2.0."""
+"""
+D.FIX Partner Monitor
+Telethon + D.FIX Parser
+"""
 
 import asyncio
 import logging
@@ -11,26 +14,34 @@ from collections import deque
 from telethon import TelegramClient, events
 from telethon.errors import FloodWaitError, RPCError
 
-from dfix_parser import classify_message, format_notification
+from dfix_parser import (
+    VERSION,
+    classify_message,
+    format_notification,
+)
 
 # ---------------------------------------------------------------------------
 # CONFIGURATION
 # ---------------------------------------------------------------------------
 
-# ВАЖНО:
-# Вставь сюда свои действующие API_ID и API_HASH из текущего bot.py.
-# Не публикуй их в GitHub и не отправляй в чат.
-API_ID = 29829466  # ЗАМЕНИ СВОИМ API_ID
-API_HASH = "c95497b8e5c18c8c65ea53ee29320ba9"  # ЗАМЕНИ СВОИМ API_HASH
+# Telegram API credentials задаются через переменные окружения Bothost.
+API_ID_RAW = os.getenv("API_ID", "").strip()
+API_HASH = os.getenv("API_HASH", "").strip()
+
+try:
+    API_ID = int(API_ID_RAW) if API_ID_RAW else 0
+except ValueError:
+    raise RuntimeError("API_ID должен быть числом.")
 
 TARGET_CHANNEL_ID = -1003766420603
 
-# Путь сессии оставлен таким же, как в присланном исходнике.
-DATA_DIR = os.getenv("DATA_DIR", "/app/data")
+# Постоянное хранилище Bothost.
+DATA_DIR = os.getenv('DATA_DIR', '/app/data')
 os.makedirs(DATA_DIR, exist_ok=True)
+
 SESSION_PATH = os.path.join(DATA_DIR, "session_name")
 
-# Пересылаем только эти категории.
+# Пересылаем только коммерчески значимые категории.
 ALLOWED_CATEGORIES = {
     "order",
     "partner",
@@ -77,7 +88,7 @@ def remember_sent(key):
 
 if not API_ID or not API_HASH:
     raise RuntimeError(
-        "Укажи действующие API_ID и API_HASH в bot.py."
+        "Не заданы API_ID и API_HASH в переменных окружения Bothost."
     )
 
 client = TelegramClient(
@@ -90,8 +101,13 @@ client = TelegramClient(
 )
 
 
+# ---------------------------------------------------------------------------
+# HELPERS
+# ---------------------------------------------------------------------------
+
 def build_message_link(chat, message_id):
     """Создать ссылку на сообщение в публичном или приватном чате."""
+
     if getattr(chat, "username", None):
         return f"https://t.me/{chat.username}/{message_id}"
 
@@ -129,6 +145,7 @@ def get_author_name(sender):
 
 @client.on(events.NewMessage(incoming=True))
 async def handler(event):
+
     message = event.message
 
     if not message or not message.text:
@@ -144,8 +161,7 @@ async def handler(event):
     if duplicate_key in sent_id_set:
         return
 
-    # Новая классификация 0.2.0.
-    # Автор и название канала не используются для определения категории.
+    # Классификация сообщения.
     result = classify_message(message.text)
 
     category = result.get("category", "irrelevant")
@@ -153,7 +169,8 @@ async def handler(event):
     # Системные сообщения не отправляем.
     if result.get("system_message"):
         logger.info(
-            "Системное сообщение пропущено: chat_id=%s message_id=%s",
+            "Системное сообщение пропущено: "
+            "chat_id=%s message_id=%s",
             chat_id,
             message.id,
         )
@@ -162,7 +179,8 @@ async def handler(event):
     # Нерелевантные сообщения не отправляем.
     if category not in ALLOWED_CATEGORIES:
         logger.info(
-            "Пропущено: category=%s score=%s chat_id=%s message_id=%s",
+            "Пропущено: category=%s score=%s "
+            "chat_id=%s message_id=%s",
             category,
             result.get("score", 0),
             chat_id,
@@ -184,11 +202,18 @@ async def handler(event):
         sender = await event.get_sender()
         author, username = get_author_name(sender)
 
+        # Parser 0.2.1 принимает author, source и link,
+        # но не принимает отдельный аргумент username.
+        if username:
+            if author:
+                author = f"{author} (@{username})"
+            else:
+                author = f"@{username}"
+
         notification = format_notification(
             message=message.text,
             result=result,
             author=author,
-            username=username,
             source=source,
             link=link,
         )
@@ -213,10 +238,12 @@ async def handler(event):
 
     except FloodWaitError as e:
         wait = e.seconds + 5
+
         logger.warning(
             "FloodWaitError: ждём %d сек.",
             wait,
         )
+
         await asyncio.sleep(wait)
 
     except RPCError as e:
@@ -239,19 +266,35 @@ async def handler(event):
 # ---------------------------------------------------------------------------
 
 async def main():
-    logger.info("Запуск D.FIX Partner Monitor Parser %s...", "0.2.0")
-    logger.info("Telethon session path: %s", SESSION_PATH)
+
+    logger.info(
+        "Запуск D.FIX Partner Monitor Parser %s...",
+        VERSION,
+    )
+
+    logger.info(
+        "Telethon session path: %s",
+        SESSION_PATH,
+    )
 
     try:
         await client.start()
-        logger.info("D.FIX Partner Monitor 0.2.0 запущен.")
+
+        logger.info(
+            "D.FIX Partner Monitor %s запущен.",
+            VERSION,
+        )
+
         await client.run_until_disconnected()
 
     except KeyboardInterrupt:
         logger.info("Остановлен пользователем.")
 
     except Exception as e:
-        logger.exception("Критическая ошибка: %s", e)
+        logger.exception(
+            "Критическая ошибка: %s",
+            e,
+        )
 
     finally:
         logger.info("Завершение работы...")
