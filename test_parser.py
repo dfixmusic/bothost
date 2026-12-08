@@ -9,7 +9,7 @@ from dfix_parser import VERSION, classify_message, format_notification
 class TestDFixParser(unittest.TestCase):
 
     def test_version(self):
-        self.assertEqual(VERSION, "0.2.0")
+        self.assertEqual(VERSION, "0.2.1")
 
     # --------------------------------------------------------
     # DIRECT ORDERS
