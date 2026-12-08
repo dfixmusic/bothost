@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """
 D.FIX Partner Monitor
-Heuristic message parser 0.2.0
+Heuristic message parser 0.2.1
 
 - Standard library only
 - No AI
@@ -12,7 +12,7 @@ Heuristic message parser 0.2.0
 
 import re
 
-VERSION = "0.2.0"
+VERSION = "0.2.1"
 
 
 # ============================================================
@@ -52,8 +52,9 @@ AUDIO_PATTERNS = {
     ],
 
     "audio_post": [
-        r"аудио[\s-]?постпродакш",
-        r"постпродакшн\s+звука",
+        r"аудио[\s-]?постпродакш[а-яё]*",
+        r"постпродакшн[а-яё]*\s+звука",
+        r"звукорежисс[её]р[а-яё]*\s+постпродакш[а-яё]*",
         r"sound[\s-]?post",
         r"audio[\s-]?post",
         r"audio[\s-]?post[\s-]?production",
@@ -192,6 +193,14 @@ SELF_PROMO_PATTERNS = [
 ]
 
 
+# Запросы на кастинг актёров — не заказ на аудиопостпродакшн.
+CASTING_PATTERNS = [
+    r"\bкастинг\b",
+    r"акт[её]р[а-яё]*(?:\s+\w+){0,3}\s+(?:дубляж[а-яё]*|озвучк[а-яё]*)",
+    r"(?:дубляж[а-яё]*|озвучк[а-яё]*)\s+акт[её]р",
+]
+
+
 # Прямой запрос или предложение именно аудиоподрядчика.
 DIRECT_PARTNER_PATTERNS = [
     r"ищем\s+(?:аудио|звуков(?:ого|ого)?|звукорежисс)",
@@ -269,7 +278,7 @@ ADJACENT_AUDIO_PATTERNS = [
     r"voiceover",
     r"диктор",
     r"голосов(?:ое|ой)\s+сопровожд",
-    r"музык(?:а|альное\s+сопровождение)",
+    r"музык\w*",
     r"саундтрек",
     r"soundtrack",
     r"звуков(?:ое|ой)\s+сопровожд",
@@ -520,6 +529,11 @@ def classify_message(message, author="", source=""):
         normalized,
     )
 
+    casting_request = _has(
+        CASTING_PATTERNS,
+        normalized,
+    )
+
     b2b_context = _has(
         B2B_PATTERNS,
         normalized,
@@ -539,8 +553,6 @@ def classify_message(message, author="", source=""):
     # 3. Self-promotion / service provider advertising
     # --------------------------------------------------------
 
-    # Исполнитель предлагает свои услуги или ищет работу.
-    # Упоминание аудиопрофессии не превращает это в заказ.
     if self_promo:
         return _result(
             "irrelevant",
@@ -555,7 +567,33 @@ def classify_message(message, author="", source=""):
         )
 
     # --------------------------------------------------------
-    # 4. Direct audio order
+    # 4. Casting requests
+    # --------------------------------------------------------
+
+    # Если ищут актёров именно для дубляжа или озвучивания,
+    # это кастинг, а не заказ студии постпродакшна.
+    # Если одновременно явно запрошены другие аудиоуслуги,
+    # например синхронизация или очистка диалогов,
+    # сообщение может пройти к проверке прямого заказа.
+    if (
+        requester
+        and casting_request
+        and set(services).issubset({"voice_recording"})
+    ):
+        return _result(
+            "irrelevant",
+            5,
+            services=services,
+            matched_terms=audio_terms,
+            reasons=[
+                "Запрос относится к кастингу актёров дубляжа/озвучивания",
+                "Отдельная задача аудиопостпродакшна не обнаружена",
+            ],
+            filtered=True,
+        )
+
+    # --------------------------------------------------------
+    # 5. Direct audio order
     # --------------------------------------------------------
 
     # Если автор ищет специалиста по аудио — это заказ.
@@ -604,10 +642,9 @@ def classify_message(message, author="", source=""):
         )
 
     # --------------------------------------------------------
-    # 5. Direct partnership
+    # 6. Direct partnership
     # --------------------------------------------------------
 
-    # Прямое сотрудничество именно по звуку.
     if direct_partner and not self_promo:
         return _result(
             "partner",
@@ -621,11 +658,9 @@ def classify_message(message, author="", source=""):
         )
 
     # --------------------------------------------------------
-    # 6. Adjacent opportunity
+    # 7. Adjacent opportunity
     # --------------------------------------------------------
 
-    # Заказчик ищет специалиста другой профессии,
-    # но в проекте присутствует отдельная аудиозадача.
     if (
         requester
         and non_audio_role
@@ -659,12 +694,9 @@ def classify_message(message, author="", source=""):
         )
 
     # --------------------------------------------------------
-    # 7. Potential B2B partner
+    # 8. Potential B2B partner
     # --------------------------------------------------------
 
-    # Общая открытость к сотрудничеству от студии,
-    # продакшна или команды — потенциальный контакт,
-    # но не прямой заказ.
     if (
         b2b_context
         and soft_collaboration
@@ -683,8 +715,6 @@ def classify_message(message, author="", source=""):
             ],
         )
 
-    # Команда или продюсер с потенциальным интересом
-    # к внешним подрядчикам.
     if (
         b2b_context
         and team_signal
@@ -704,7 +734,7 @@ def classify_message(message, author="", source=""):
         )
 
     # --------------------------------------------------------
-    # 8. Informational messages
+    # 9. Informational messages
     # --------------------------------------------------------
 
     if informational and not requester:
@@ -721,7 +751,7 @@ def classify_message(message, author="", source=""):
         )
 
     # --------------------------------------------------------
-    # 9. Everything else
+    # 10. Everything else
     # --------------------------------------------------------
 
     reasons = []
